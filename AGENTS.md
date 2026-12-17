@@ -22,7 +22,7 @@ Status meanings: **Done** = implemented and verified; **In progress** = partiall
 
 | Work item | Status | Evidence / next action |
 | --- | --- | --- |
-| Local Streamlit operations console | In progress | `app.py` provides overview, searchable customer records, manual drafts, optional assistant, review queue, and readiness page. Review history now explains outcomes in plain language; local Streamlit agent API check passed on all five pages before this latest copy change. Accessibility review remains open. |
+| Local Streamlit operations console | In progress | `app.py` provides overview, searchable customer records, manual drafts, optional assistant, review queue, and readiness page. Review history, proposed CRM field changes, and assistant API failures use plain language; review action widget keys include the row index to avoid collisions in existing queues. This latest change has not been rechecked. Accessibility review remains open. |
 | Dependency declarations for UI and agent integrations | In progress | Optional `app` and `agent` extras are declared in `pyproject.toml`; install and startup have not been verified. |
 | Semantic policy search with embeddings and pgvector | In progress | Opt-in `pgvector` backend embeds approved policy paragraphs with Gemini and ranks them by cosine similarity. Keyword search remains the default; configure Postgres, apply `migrations/001_policy_vectors.sql`, and run the indexer before enabling semantic retrieval. |
 | Persistent local proposal queue | In progress | `data/runtime/proposals.json` persists queue state locally. It has no locking or transactional concurrency guarantees. |

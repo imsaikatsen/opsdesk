@@ -91,6 +91,50 @@ def page_header(kicker: str, title: str, description: str) -> None:
     st.write(description)
 
 
+def crm_change_descriptions(changes: dict) -> list[str]:
+    """Turn stored CRM field changes into text a reviewer can understand."""
+    descriptions = []
+    if changes.get("stage"):
+        descriptions.append(f"Change the sales stage to **{changes['stage'].replace('_', ' ').title()}**.")
+    if changes.get("append_note"):
+        descriptions.append(f"Add this note to the customer record: “{changes['append_note']}”")
+    if changes.get("last_contact"):
+        try:
+            contact_date = date.fromisoformat(changes["last_contact"]).strftime("%B %-d, %Y")
+        except (TypeError, ValueError):
+            contact_date = str(changes["last_contact"])
+        descriptions.append(f"Set the last-contact date to **{contact_date}**.")
+    return descriptions
+
+
+def show_crm_changes(changes: dict) -> None:
+    descriptions = crm_change_descriptions(changes)
+    st.markdown("**Requested changes**")
+    if descriptions:
+        for description in descriptions:
+            st.markdown(f"- {description}")
+    else:
+        st.caption("No readable changes were included in this proposal.")
+
+
+def assistant_error_message(exc: Exception) -> str:
+    """Translate Gemini API failures into clear guidance without exposing internals."""
+    details = f"{getattr(exc, 'code', '')} {getattr(exc, 'status', '')} {exc}".upper()
+    if "429" in details or "RESOURCE_EXHAUSTED" in details or "QUOTA" in details:
+        return (
+            "The AI assistant has reached its current usage limit. Try again later, "
+            "or check the Gemini API quota and billing settings for this key. "
+            "No draft was submitted."
+        )
+    if "503" in details or "UNAVAILABLE" in details:
+        return (
+            "The AI assistant is temporarily busy. Please wait a little and try again. "
+            "This is a temporary service issue, not necessarily a usage limit. "
+            "No draft was submitted."
+        )
+    return "The AI assistant couldn’t complete that request. Please try again later. No draft was submitted."
+
+
 try:
     store, kb = services()
 except (RuntimeError, ValueError) as exc:
@@ -234,13 +278,16 @@ elif page == "Drafts & approvals":
                 st.text(p["body"])
             else:
                 st.markdown(f"**Reason:** {p.get('reason', '')}")
-                st.json(p.get("changes", {}))
+                show_crm_changes(p.get("changes", {}))
             if p.get("sources"):
                 st.caption("Policy references: " + ", ".join(p["sources"]))
             if status == "pending_approval":
                 approve_col, reject_col = st.columns(2)
                 approve_label = "Approve and add to local outbox" if p["kind"] == "email" else "Approve and update CRM"
-                if approve_col.button(approve_label, key=f"approve_{p['proposal_id']}", type="primary", disabled=not reviewer.strip()):
+                # Proposal IDs can collide in an old or manually edited local queue.
+                # Include the row index so every rendered widget still has its own key.
+                widget_key = f"{p.get('proposal_id', 'proposal')}_{index}"
+                if approve_col.button(approve_label, key=f"approve_{widget_key}", type="primary", disabled=not reviewer.strip()):
                     STATE_DIR.mkdir(parents=True, exist_ok=True)
                     writes = WriteTools(CRM_PATH, OUTBOX_PATH, AUDIT_PATH)
                     try:
@@ -251,7 +298,7 @@ elif page == "Drafts & approvals":
                         queue[index].update(status=result.get("status", "refused"), handled_at=datetime.now(timezone.utc).isoformat(), handled_by=reviewer.strip(), result=result)
                         save_queue(queue)
                         st.rerun()
-                if reject_col.button("Reject proposal", key=f"reject_{p['proposal_id']}", disabled=not reviewer.strip()):
+                if reject_col.button("Reject proposal", key=f"reject_{widget_key}", disabled=not reviewer.strip()):
                     STATE_DIR.mkdir(parents=True, exist_ok=True)
                     writes = WriteTools(CRM_PATH, OUTBOX_PATH, AUDIT_PATH)
                     writes.record_rejection(p, reviewer.strip())
@@ -289,19 +336,19 @@ elif page == "Assistant":
                     output = run_agent(genai.Client(), os.environ["GEMINI_MODEL"], request, read_tools, draft_tools)
                     st.session_state["assistant_output"] = output
                 except Exception as exc:
-                    st.error(f"Assistant request failed: {exc}")
+                    st.error(assistant_error_message(exc))
         output = st.session_state.get("assistant_output")
         if output:
             st.markdown("#### Response")
             st.write(output.get("reply") or "No response text was returned.")
-            for proposal in output.get("proposals", []):
+            for proposal_index, proposal in enumerate(output.get("proposals", [])):
                 st.markdown(f"**Draft ready · {proposal.get('kind', '').replace('_', ' ').title()} · {proposal.get('customer_name') or proposal.get('customer_id')}**")
                 if proposal["kind"] == "email":
                     st.caption(f"To: {proposal['to']} · {proposal['subject']}")
                     st.text(proposal["body"])
                 else:
-                    st.json(proposal.get("changes", {}))
-                if st.button("Add this draft to review queue", key=f"queue_{proposal['proposal_id']}"):
+                    show_crm_changes(proposal.get("changes", {}))
+                if st.button("Add this draft to review queue", key=f"queue_{proposal.get('proposal_id', 'proposal')}_{proposal_index}"):
                     add_proposal(proposal)
                     st.success("Queued for human review. Nothing was changed or sent.")
                     st.rerun()
