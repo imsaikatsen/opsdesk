@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opsdesk"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.9"]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.40"]
+agent = ["google-genai>=1.0", "langgraph>=0.2"]
+search = ["google-genai>=1.0", "psycopg[binary]>=3.2"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

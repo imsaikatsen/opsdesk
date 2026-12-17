@@ -1,0 +1,3 @@
+﻿Standard pricing for the POS package is per branch per month.
+
+Customers with three or more branches receive a multi-branch discount. Discounts above 15 percent need manager approval.
